@@ -1,0 +1,20 @@
+version: 59
+jobs:
+- name: Sync to Github
+  executeInSandbox: false
+  jobExecutor: ct-onedev-executor
+  steps:
+  - type: PushRepository
+    name: KHM-Repository
+    remoteUrl: https://github.com/axellenceit/KnownHostManager.git
+    userName: axel@@axellence.cloud
+    passwordSecret: GitHub-OneDev-Token
+    force: false
+    condition: SUCCESSFUL
+    optional: false
+  retryCondition: never
+  maxAttempts: 3
+  retryDelay: 30
+  includeUpstreamWhenRebuild: false
+  includeDownstreamWhenRebuild: false
+  timeout: 14400
