@@ -1,114 +1,66 @@
 # Known Host Manager
 
-VB.NET-WPF-Anwendung für Windows, um gespeicherte SSH-Ziele aus einer OpenSSH-`known_hosts`-Datei anzuzeigen, ihre TCP-Erreichbarkeit zu prüfen und gespeicherte Hostschlüssel zu entfernen.
+Known Host Manager ist eine Windows-App zur Verwaltung gespeicherter SSH-Hosteinträge. Sie liest eine OpenSSH-`known_hosts`-Datei, gruppiert die Ziele und zeigt deren Erreichbarkeit an. Einträge können gruppenweise entfernt werden.
 
-## Funktionen
+## Installation
 
-- Liest standardmäßig `%USERPROFILE%\.ssh\known_hosts` des angemeldeten Windows-Nutzers.
-- Ermöglicht über **Durchsuchen …** die Auswahl einer anderen `known_hosts`-Datei.
-- Speichert den gewählten Pfad pro Windows-Nutzer und verwendet ihn bei späteren Starts wieder.
-- Gruppiert wiederholte Einträge desselben Ziels in aufklappbaren Gruppen.
-- Prüft pro Ziel asynchron, ob der passende TCP-Port erreichbar ist.
-- Löscht auf Wunsch alle Einträge für ein Ziel. Weitere Ziele in einer kommagetrennten Hostliste bleiben erhalten.
-- Verwendet ein mehrauflösendes Icon mit ICO-Bildern von 16 bis 256 Pixeln.
+1. Lade `KnownHostManager-Setup-1.0.0-win-x64.exe` aus dem Bereich **Releases** dieses Repositorys herunter.
+2. Starte das Setup und folge den angezeigten Schritten.
+3. Optional kannst du im Setup eine Desktopverknüpfung aktivieren.
+4. Starte **Known Host Manager** über das Startmenü oder die Desktopverknüpfung.
 
-## Technische Architektur
+Das Setup enthält die benötigte .NET-Laufzeit. Eine separate .NET-Installation ist nicht erforderlich. Das Installationspaket ist für Windows x64 erstellt.
 
-Die App ist eine native WPF-Desktopanwendung. Die Oberfläche wird in XAML beschrieben; Ereignisse, Dateizugriff und Statusprüfungen sind in VB.NET implementiert.
+## Erste Schritte
 
-| Datei | Zweck |
-| --- | --- |
-| `Application.xaml` | WPF-Anwendungsdefinition, globale Farben und Button-Stil |
-| `Application.xaml.vb` | VB.NET-Teilklasse der WPF-Anwendung |
-| `MainWindow.xaml` | Fensterlayout, Gruppendarstellung und Steuerelemente |
-| `MainWindow.xaml.vb` | Laden, Parsen, Gruppieren, Statusprüfung, Pfadauswahl und Löschen |
-| `KnownHostManager.vbproj` | .NET-Ziel, WPF-, Laufzeit- und Icon-Konfiguration |
-| `Assets/KnownHostManager.svg` | Skalierbare Quelldatei des App-Icons |
-| `Assets/KnownHostManager.ico` | Mehrgrößen-Icon für Fenster, EXE und Setup |
-| `Assets/GenerateIcon.ps1` | Erzeugt das ICO und eine PNG-Vorschau aus Vektorformen |
-| `installer/KnownHostManager.iss` | Inno-Setup-Skript für den Windows-Installer |
+Beim ersten Start verwendet die App standardmäßig die Datei `known_hosts` im `.ssh`-Unterordner des angemeldeten Windows-Nutzers:
 
-### Laden und Parsen von `known_hosts`
+```text
+%USERPROFILE%\.ssh\known_hosts
+```
 
-Beim Start und bei **Aktualisieren** wird die ausgewählte Datei asynchron mit `File.ReadAllLinesAsync` gelesen. Leerzeilen und Kommentarzeilen werden übersprungen. Der Parser unterstützt den üblichen Aufbau aus optionalem Marker, Hostfeld, Schlüsseltyp und Schlüsseldaten. Das Hostfeld darf mehrere, durch Kommas getrennte Ziele enthalten.
-
-Jedes erkannte Host-Token wird zunächst als `HostEntry` mit Zeilenindex, Originalzeile und Schlüsseltyp gespeichert. Die Einträge werden danach in `HostGroup`-Objekte zusammengefasst. Schreibweisen normaler Hostnamen werden beim Gruppieren ohne Beachtung der Groß-/Kleinschreibung verglichen. Gehashte Hostnamen werden exakt verglichen, da ihr Text selbst der gespeicherte Identifikator ist.
-
-Die XAML-`ItemsControl` zeigt eine Gruppe pro Ziel. Ein WPF-`Expander` blendet die zugehörigen Schlüsseltypen und Fingerprint-Metadaten ein oder aus. Die Liste zeigt keine privaten Schlüssel; `known_hosts` enthält die öffentlichen Hostschlüssel, denen SSH zuvor begegnet ist.
-
-### Pfadauswahl und Speicherung
-
-Der Standardpfad wird zur Laufzeit aus `Environment.SpecialFolder.UserProfile` ermittelt und um `.ssh\known_hosts` ergänzt. Dadurch hängt er vom tatsächlich angemeldeten Nutzer ab und ist nicht fest an einen Benutzernamen gebunden.
-
-Die Dateiauswahl verwendet `Microsoft.Win32.OpenFileDialog`. Nach einer Auswahl aktualisiert die App den aktiven Pfad und schreibt ihn als JSON-String nach:
+Über **Durchsuchen …** kannst du eine andere `known_hosts`-Datei auswählen. Die Auswahl wird für den angemeldeten Nutzer gespeichert und bei späteren Starts wiederverwendet. Gespeichert wird der Pfad hier:
 
 ```text
 %LOCALAPPDATA%\KnownHostManager\settings.json
 ```
 
-Beim nächsten Start wird dieser Pfad zuerst geladen. Falls die Einstellungsdatei fehlt oder nicht gelesen werden kann, verwendet die App den Standardpfad aus dem Nutzerprofil. Kann der Pfad wegen fehlender Berechtigungen nicht gespeichert werden, wird die gewählte Datei für die aktuelle Sitzung weiterhin verwendet und die App zeigt einen Hinweis.
+Mit **Aktualisieren** liest die App die aktuell ausgewählte Datei erneut ein und prüft die Ziele neu.
 
-### Erreichbarkeitsprüfung
+## Ziele und Status
 
-Pro Zielgruppe wird genau eine asynchrone TCP-Verbindung aufgebaut. Standardmäßig wird Port 22 geprüft. Ein Eintrag im OpenSSH-Format `[hostname]:port` verwendet den angegebenen Port. Die Verbindung hat ein Zeitlimit von zwei Sekunden.
+Wiederholte Einträge desselben Ziels werden in einer aufklappbaren Gruppe zusammengefasst. Klappe eine Gruppe auf, um die darin gespeicherten Fingerprint-Einträge und Schlüsseltypen anzusehen.
 
-- Grün (**Erreichbar**): Der TCP-Verbindungsaufbau war erfolgreich.
-- Rot (**Nicht erreichbar**): DNS-Auflösung, Verbindungsaufbau oder Zeitlimit ist fehlgeschlagen.
-- Grau (**Nicht prüfbar**): Gehashte Hosts und Hostmuster lassen sich aus dem gespeicherten Token nicht in ein eindeutiges Netzwerkziel umwandeln.
+- **Grün – Erreichbar:** Der SSH-TCP-Port antwortet.
+- **Rot – Nicht erreichbar:** DNS-Auflösung oder TCP-Verbindung ist fehlgeschlagen oder das Zeitlimit wurde überschritten.
+- **Grau – Nicht prüfbar:** Gehashte Ziele und Hostmuster lassen sich nicht eindeutig als Netzwerkziel prüfen.
 
-Die Prüfung testet nur die Erreichbarkeit des TCP-Ports. Sie führt keine SSH-Anmeldung aus und validiert keine Zugangsdaten.
+Die Statusanzeige prüft nur die Erreichbarkeit des TCP-Ports. Sie meldet nicht, ob eine SSH-Anmeldung erfolgreich wäre. Standardmäßig wird Port 22 geprüft; Einträge im Format `[hostname]:port` verwenden den angegebenen Port.
 
-### Löschen und Schutz vor Änderungen
+## Ziele löschen
 
-Der Löschbutton befindet sich auf Gruppenebene. Nach der Bestätigung entfernt die App alle Host-Tokens, die zum ausgewählten Ziel passen, über sämtliche Zeilen der aktuell geladenen Datei hinweg. Enthält eine Zeile weitere Ziele, wird nur das ausgewählte Token aus der kommagetrennten Hostliste entfernt; die übrigen Ziele und deren Schlüssel bleiben erhalten. Zeilen ohne verbleibende Ziele werden gelöscht.
+Der Button **Löschen** entfernt nach einer Bestätigung alle Einträge für das Ziel aus der ausgewählten Datei. Weitere Ziele in derselben kommagetrennten Hostliste bleiben erhalten. Beim nächsten SSH-Aufruf kann OpenSSH den Host-Fingerprint erneut abfragen.
 
-Vor dem Schreiben vergleicht die App den aktuellen Dateiinhalt mit dem beim Laden gespeicherten Snapshot. Hat sich die Datei inzwischen extern geändert, bricht sie ab, lädt den neuen Stand und überschreibt die Änderung nicht. Die aktualisierte Datei wird zunächst in eine temporäre Datei geschrieben und anschließend an die Stelle der Originaldatei verschoben.
+Wenn sich die Datei seit dem letzten Laden geändert hat, lädt die App den aktuellen Inhalt neu und bricht den Löschvorgang ab, damit keine externen Änderungen überschrieben werden. Zum Löschen sind Schreibrechte für die ausgewählte Datei erforderlich.
 
-## Build und Veröffentlichung
+## Grenzen
 
-### Voraussetzungen zum Entwickeln
+- Gehashte Hostnamen können nicht in den ursprünglichen Hostnamen zurückverwandelt werden. Sie werden angezeigt, sind aber nicht auf Erreichbarkeit prüfbar.
+- Die App führt keine SSH-Verbindung aus und speichert oder verwaltet keine Zugangsdaten.
+- Unterstützt werden übliche einzeilige OpenSSH-`known_hosts`-Einträge.
 
-- Windows 10 oder Windows 11
-- .NET 11 SDK mit Visual-Basic-Unterstützung
-- Für den Installer: Inno Setup 6
+## Autor
 
-### App starten
+- **OpenAI Codex** — Hauptentwickler
 
-```powershell
-dotnet run --project .\KnownHostManager.vbproj
+## Zusammengefasster Projektprompt
+
+```text
+Entwickle eine schlichte Windows-App in VB.NET mit WPF zur Verwaltung einer OpenSSH-known_hosts-Datei. Verwende standardmäßig die Datei im .ssh-Unterordner des angemeldeten Windows-Nutzers und ermögliche die Auswahl einer anderen Datei. Speichere den gewählten Pfad nutzerbezogen und verwende ihn beim nächsten Start wieder.
+
+Lies die gespeicherten Hosteinträge ein und gruppiere wiederholte Einträge desselben Ziels in aufklappbaren Gruppen. Zeige pro Ziel mit einem farbigen Statuspunkt an, ob der zugehörige SSH-TCP-Port erreichbar ist: Grün für erreichbar, Rot für nicht erreichbar und Grau für nicht prüfbare gehashte Hosts oder Hostmuster. Die Prüfung soll keine Anmeldung durchführen.
+
+Ermögliche das Löschen eines Ziels mit Bestätigung. Dabei sollen sämtliche Einträge dieses Ziels aus der Datei entfernt werden, auch wenn sie in mehreren Zeilen stehen. Andere Ziele aus gemeinsam genutzten, kommagetrennten Hostlisten müssen erhalten bleiben. Erkenne zwischenzeitliche Änderungen der Datei und überschreibe sie nicht stillschweigend.
+
+Die aktuelle Version enthält keine Funktion zum Verbinden per SSH. Gestalte die Oberfläche schlicht und deutschsprachig. Erstelle ein einfaches, mehrauflösendes App-Icon und liefere die Anwendung als Windows-x64-Setup aus, das ohne separat installierte .NET-Runtime gestartet werden kann.
 ```
-
-### Selbstenthaltende App veröffentlichen
-
-```powershell
-dotnet publish .\KnownHostManager.vbproj -c Release
-```
-
-Die Konfiguration veröffentlicht für `win-x64` mit `SelfContained=true`. Der vollständige Inhalt von `artifacts\publish` wird benötigt; die EXE allein ist keine portable Einzeldatei. Die Laufzeit und WPF-Abhängigkeiten sind im Veröffentlichungsordner enthalten, sodass auf dem Ziel-PC keine .NET-Runtime installiert werden muss.
-
-Die App wird absichtlich nicht als WPF-Einzeldatei gebündelt. Mit dem verwendeten .NET-11-SDK führte diese Veröffentlichung beim WPF-Start zu einer `BadImageFormatException` für `DirectWriteForwarder.dll`. Die separaten Laufzeitdateien vermeiden diesen Fehler.
-
-### Setup erstellen
-
-Nach erfolgreichem `dotnet publish`:
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" .\installer\KnownHostManager.iss
-```
-
-Der Installer wird nach `artifacts\installer` geschrieben. Er installiert die Dateien aus dem gesamten Veröffentlichungsordner nach `{autopf}\Known Host Manager` und erstellt eine Programmverknüpfung. Eine Desktop-Verknüpfung kann im Setup optional ausgewählt werden.
-
-### Icon neu erzeugen
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Assets\GenerateIcon.ps1
-```
-
-Das Skript rendert die Vektorformen in mehreren Auflösungen und speichert sie gemeinsam in `Assets\KnownHostManager.ico`. Die SVG-Datei bleibt die bearbeitbare Designvorlage.
-
-## Bekannte Grenzen
-
-- Unterstützt werden die üblichen einzeiligen `known_hosts`-Einträge. Zeilen, die nicht mindestens Hostfeld und Schlüsseltyp enthalten, werden übersprungen.
-- Der TCP-Status ist eine Netzwerkerreichbarkeit, keine Aussage über erfolgreiche Authentifizierung.
-- Für gehashte Ziele ist der echte Hostname aus `known_hosts` nicht rekonstruierbar; die App zeigt den Hash und markiert den Status als nicht prüfbar.
-- Schreibrechte für die ausgewählte Datei sind erforderlich, wenn Einträge gelöscht werden sollen.
